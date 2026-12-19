@@ -3,10 +3,20 @@
 خدمة صغيرة (FastAPI + yt-dlp + ffmpeg) بتاخد لينك فيديو من تيك توك / إنستجرام / يوتيوب / X / فيسبوك،
 وترجّع الفيديو بأعلى دقة (MP4) أو الصوت لوحده (MP3). الواجهة عربي RTL، موبايل أولًا.
 
+## الحالة الحالية — نسختين
+
+1. **نسخة شغالة على Cloudflare Workers (مجانية ١٠٠٪، بدون كارت):**
+   https://socialdl.elzorex4.workers.dev — تيك توك بس (فيديو HD من غير علامة مائية + MP3)،
+   عن طريق tikwm API. الملفات: `index-worker.html` (الواجهة) و`worker.js` (الـWorker).
+2. **نسخة Docker كاملة (yt-dlp + ffmpeg):** تيك توك + إنستجرام + X + فيسبوك (ويوتيوب لو الـIP نضيف).
+   محتاجة أي استضافة بتشغّل Docker.
+
 ## إيه اللي جوه
 
 ```
-app/main.py            الباكند (FastAPI)
+worker/worker.js       Worker كلاودفلير (تيك توك فقط)
+index-worker.html      واجهة نسخة Cloudflare
+flat/main.py           الباكند (FastAPI)
 app/static/index.html  الواجهة (صفحة واحدة، عربي RTL)
 Dockerfile             الصورة (python + ffmpeg)
 render.yaml            إعداد النشر على Render (خطة Free)
@@ -78,3 +88,22 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 ## الخصوصية
 
 اللينكات مش بتتسجل في أي لوج، والملفات المؤقتة بتتحذف بعد التنزيل. مفيش مفاتيح أو أسرار في الكود.
+
+
+## نشر نسخة Cloudflare Workers (بدون داشبورد)
+
+```bash
+ACCOUNT_ID=<account id>
+CF_TOKEN=<API token بصلاحية Workers Scripts:Edit>
+curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/socialdl" \
+  -H "Authorization: Bearer $CF_TOKEN" \
+  --form 'metadata={"main_module":"worker.js","compatibility_date":"2026-01-01"};type=application/json' \
+  --form 'worker.js=@worker/deploy.js;type=application/javascript+module'
+
+curl -X POST "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/socialdl/subdomain" \
+  -H "Authorization: Bearer $CF_TOKEN" -H "content-type: application/json" \
+  --data '{"enabled":true,"previews_enabled":false}'
+```
+
+`worker/deploy.js` هو نفس `worker.js` بس بالـHTML مضمّن جواه (مولّد من `index-worker.html`).
+الـWorker بيخزّن نتيجة كل لينك في cache دقيقتين، لأن tikwm المجاني مسموح له طلب واحد في الثانية.
