@@ -132,6 +132,26 @@ def friendly_error(err: Exception) -> str:
     return "حصلت مشكلة أثناء التجهيز. جرّب تاني، ولو اتكررت جرّب لينك تاني."
 
 
+
+_FFMPEG_CACHE: dict = {}
+
+
+def ffmpeg_exe() -> Optional[str]:
+    """System ffmpeg if present, else the static binary shipped by imageio-ffmpeg."""
+    if "path" in _FFMPEG_CACHE:
+        return _FFMPEG_CACHE["path"]
+    exe = shutil.which("ffmpeg")
+    if not exe:
+        try:
+            import imageio_ffmpeg  # type: ignore
+
+            exe = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:  # noqa: BLE001
+            exe = None
+    _FFMPEG_CACHE["path"] = exe
+    return exe
+
+
 def base_opts() -> dict:
     opts = {
         "quiet": True,
@@ -154,6 +174,9 @@ def base_opts() -> dict:
     }
     if COOKIES_FILE and Path(COOKIES_FILE).exists():
         opts["cookiefile"] = COOKIES_FILE
+    ffmpeg = ffmpeg_exe()
+    if ffmpeg:
+        opts["ffmpeg_location"] = ffmpeg
     return opts
 
 
@@ -361,7 +384,9 @@ def _tikwm_stream(src: str, dest: Path, job: Optional["Job"], deadline: float, s
 
 
 def _ffmpeg_to_mp3(src: Path, dest: Path, deadline: float) -> None:
-    exe = shutil.which("ffmpeg") or "ffmpeg"
+    exe = ffmpeg_exe()
+    if not exe:
+        raise UserError("تحويل الصوت مش متاح على السيرفر ده. جرّب تنزّل الفيديو بدل الصوت.")
     timeout = max(20, int(deadline - time.time()))
     proc = subprocess.run(
         [exe, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
